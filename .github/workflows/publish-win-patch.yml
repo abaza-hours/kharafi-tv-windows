@@ -1,0 +1,68 @@
+name: publish-win-patch
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish into
+        required: true
+        default: win-2.17
+      base_tag:
+        description: Tag holding the base zip
+        required: true
+        default: win-2.16
+      base_asset:
+        description: Base zip asset name
+        required: true
+        default: KharafiTV-Windows10-x64-v2.16-win.zip
+      patch_asset:
+        description: Patch zip asset name
+        required: true
+        default: patch-2.17.zip
+      out_asset:
+        description: Output zip asset name
+        required: true
+        default: KharafiTV-Windows10-x64-v2.17-win.zip
+      main_js_sha:
+        description: Expected sha256 of resources/app/main.js
+        required: true
+        default: 86be244562cb47e8784521535aecc1f44b8c021976ab09daad98911b5185e952
+      package_json_sha:
+        description: Expected sha256 of resources/app/package.json
+        required: true
+        default: bb59743c01f9107aa0d5e1d9e092ff5b12edf7c60998dbe4ee783c70bcc04b14
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download base and patch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dl app
+          gh release download "${{ inputs.base_tag }}" --repo "$GITHUB_REPOSITORY" --pattern "${{ inputs.base_asset }}" --dir dl --clobber
+          gh release download "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" --pattern "${{ inputs.patch_asset }}" --dir dl --clobber
+          ls -l dl
+      - name: Apply patch and verify files
+        run: |
+          unzip -q "dl/${{ inputs.base_asset }}" -d app
+          unzip -o -q "dl/${{ inputs.patch_asset }}" -d app
+          echo "${{ inputs.main_js_sha }}  app/resources/app/main.js" | sha256sum -c -
+          echo "${{ inputs.package_json_sha }}  app/resources/app/package.json" | sha256sum -c -
+          grep -q '"version": "2.17.0"' app/resources/app/package.json
+      - name: Repack
+        run: |
+          cd app
+          zip -q -r -1 "../${{ inputs.out_asset }}" .
+          cd ..
+          ls -l "${{ inputs.out_asset }}"
+          sha256sum "${{ inputs.out_asset }}"
+      - name: Upload release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.tag }}" "${{ inputs.out_asset }}" --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Remove patch asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete-asset "${{ inputs.tag }}" "${{ inputs.patch_asset }}" --repo "$GITHUB_REPOSITORY" -y
