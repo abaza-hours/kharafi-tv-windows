@@ -1,0 +1,34 @@
+name: publish-win-release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  join:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download parts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p parts
+          gh release download win-2.16 --repo "$GITHUB_REPOSITORY" --pattern 'ktv216-*.bin' --dir parts
+          ls -l parts
+      - name: Join and verify
+        run: |
+          cd parts
+          cat $(ls ktv216-*.bin | sort) > ../KharafiTV-Windows10-x64-v2.16-win.zip
+          cd ..
+          echo "9bf2a1fa000831df1a2e8bd58a26dc72cb480fc6d61dbdea78168be70e1fd5e8  KharafiTV-Windows10-x64-v2.16-win.zip" | sha256sum -c -
+      - name: Upload joined asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload win-2.16 KharafiTV-Windows10-x64-v2.16-win.zip --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Remove parts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view win-2.16 --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep '^ktv216-' | while read -r n; do
+            gh release delete-asset win-2.16 "$n" --repo "$GITHUB_REPOSITORY" -y
+          done
